@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Минное поле 10x10</title>
+  <style>
+    :root {
+      --bg-a: #101827;
+      --bg-b: #26364e;
+      --panel: rgba(255, 255, 255, .1);
+      --cell: #8fb3c8;
+      --cell-dark: #587a91;
+      --open: #dce8ea;
+      --text: #f7fbff;
+      --ink: #17212b;
+      --flag: #ffcf56;
+      --mine: #ef476f;
+      --shadow: rgba(0, 0, 0, .28);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      color: var(--text);
+      font-family: "Trebuchet MS", Verdana, sans-serif;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(255, 207, 86, .22), transparent 25rem),
+        radial-gradient(circle at 82% 20%, rgba(111, 212, 255, .2), transparent 28rem),
+        linear-gradient(135deg, var(--bg-a), var(--bg-b));
+    }
+
+    main {
+      width: min(94vw, 620px);
+      padding: 24px;
+      border: 1px solid rgba(255, 255, 255, .16);
+      border-radius: 28px;
+      background: var(--panel);
+      box-shadow: 0 28px 80px var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 7vw, 56px);
+      line-height: .9;
+      letter-spacing: -.06em;
+    }
+
+    .stats {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .chip,
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 14px;
+      color: var(--ink);
+      background: #eef7f8;
+      font-weight: 800;
+      box-shadow: 0 10px 22px var(--shadow);
+    }
+
+    button {
+      background: var(--flag);
+      cursor: pointer;
+      transition: transform .16s ease, filter .16s ease;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.05);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 5px;
+      padding: 10px;
+      border-radius: 20px;
+      background: rgba(0, 0, 0, .22);
+      box-shadow: inset 0 2px 20px rgba(0, 0, 0, .24);
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      color: var(--ink);
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, .45), transparent 42%),
+        var(--cell);
+      font-size: clamp(16px, 5vw, 28px);
+      font-weight: 900;
+      box-shadow: inset 0 -4px 0 var(--cell-dark), 0 4px 10px rgba(0, 0, 0, .18);
+      cursor: pointer;
+      transition: transform .08s ease, background .15s ease, box-shadow .15s ease;
+    }
+
+    .cell:not(.open):hover {
+      transform: translateY(-2px);
+    }
+
+    .cell.open {
+      background: var(--open);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09);
+      cursor: default;
+    }
+
+    .cell.mine {
+      background: var(--mine);
+      color: #fff;
+    }
+
+    .cell.flagged {
+      color: #6a3800;
+    }
+
+    .n1 { color: #2563eb; }
+    .n2 { color: #16803c; }
+    .n3 { color: #dc2626; }
+    .n4 { color: #6d28d9; }
+    .n5 { color: #a33d14; }
+    .n6 { color: #047481; }
+    .n7 { color: #111827; }
+    .n8 { color: #64748b; }
+
+    .message {
+      min-height: 24px;
+      margin-top: 14px;
+      text-align: center;
+      font-size: 17px;
+      opacity: .92;
+    }
+
+    @media (max-width: 480px) {
+      main {
+        padding: 14px;
+        border-radius: 20px;
+      }
+
+      .board {
+        gap: 3px;
+        padding: 7px;
+      }
+
+      .cell {
+        border-radius: 7px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Минное поле</h1>
+      <div class="stats">
+        <div class="chip">Мины: <span id="mineCount">15</span></div>
+        <div class="chip">Флаги: <span id="flagCount">0</span></div>
+        <button id="restart">Новая игра</button>
+      </div>
+    </header>
+
+    <section class="board" id="board" aria-label="Минное поле 10 на 10"></section>
+    <div class="message" id="message">Левый клик — открыть клетку. Правый клик — поставить флаг.</div>
+  </main>
+
+  <script>
+    const size = 10;
+    const mineTotal = 15;
+    const board = document.getElementById("board");
+    const message = document.getElementById("message");
+    const flagCount = document.getElementById("flagCount");
+    const mineCount = document.getElementById("mineCount");
+    let cells = [];
+    let gameOver = false;
+
+    function newGame() {
+      cells = [];
+      gameOver = false;
+      board.innerHTML = "";
+      mineCount.textContent = mineTotal;
+      flagCount.textContent = "0";
+      message.textContent = "Левый клик — открыть клетку. Правый клик — поставить флаг.";
+
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          cells.push({
+            row,
+            col,
+            mine: false,
+            open: false,
+            flagged: false,
+            near: 0
+          });
+        }
+      }
+
+      placeMines();
+      countNearMines();
+      render();
+    }
+
+    function placeMines() {
+      let placed = 0;
+      while (placed < mineTotal) {
+        const index = Math.floor(Math.random() * cells.length);
+        if (!cells[index].mine) {
+          cells[index].mine = true;
+          placed++;
+        }
+      }
+    }
+
+    function countNearMines() {
+      cells.forEach((cell) => {
+        cell.near = neighbors(cell).filter((nearCell) => nearCell.mine).length;
+      });
+    }
+
+    function render() {
+      board.innerHTML = "";
+      cells.forEach((cell, index) => {
+        const button = document.createElement("button");
+        button.className = "cell";
+        button.setAttribute("aria-label", `Клетка ${cell.row + 1}, ${cell.col + 1}`);
+
+        if (cell.open) {
+          button.classList.add("open");
+          if (cell.mine) {
+            button.classList.add("mine");
+            button.textContent = "💣";
+          } else if (cell.near > 0) {
+            button.classList.add(`n${cell.near}`);
+            button.textContent = cell.near;
+          }
+        } else if (cell.flagged) {
+          button.classList.add("flagged");
+          button.textContent = "⚑";
+        }
+
+        button.addEventListener("click", () => openCell(index));
+        button.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          toggleFlag(index);
+        });
+
+        board.appendChild(button);
+      });
+    }
+
+    function openCell(index) {
+      if (gameOver) return;
+      const cell = cells[index];
+      if (cell.open || cell.flagged) return;
+
+      cell.open = true;
+
+      if (cell.mine) {
+        lose();
+        return;
+      }
+
+      if (cell.near === 0) {
+        neighbors(cell).forEach((nearCell) => openCell(cellIndex(nearCell.row, nearCell.col)));
+      }
+
+      checkWin();
+      render();
+    }
+
+    function toggleFlag(index) {
+      if (gameOver) return;
+      const cell = cells[index];
+      if (cell.open) return;
+
+      cell.flagged = !cell.flagged;
+      flagCount.textContent = cells.filter((item) => item.flagged).length;
+      render();
+    }
+
+    function lose() {
+      gameOver = true;
+      cells.forEach((cell) => {
+        if (cell.mine) cell.open = true;
+      });
+      message.textContent = "Бум! Мина нашлась первой. Попробуем еще раз?";
+      render();
+    }
+
+    function checkWin() {
+      const safeCells = cells.filter((cell) => !cell.mine);
+      if (safeCells.every((cell) => cell.open)) {
+        gameOver = true;
+        message.textContent = "Победа! Все безопасные клетки открыты.";
+      }
+    }
+
+    function neighbors(cell) {
+      const result = [];
+      for (let row = cell.row - 1; row <= cell.row + 1; row++) {
+        for (let col = cell.col - 1; col <= cell.col + 1; col++) {
+          if (row === cell.row && col === cell.col) continue;
+          if (row >= 0 && row < size && col >= 0 && col < size) {
+            result.push(cells[cellIndex(row, col)]);
+          }
+        }
+      }
+      return result;
+    }
+
+    function cellIndex(row, col) {
+      return row * size + col;
+    }
+
+    document.getElementById("restart").addEventListener("click", newGame);
+    newGame();
+  </script>
+</body>
+</html>
